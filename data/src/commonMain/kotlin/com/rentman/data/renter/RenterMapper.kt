@@ -19,6 +19,7 @@ internal fun FixedChargeEntity.toDomain() = FixedCharge(
     label = label,
     amount = Paise(amountPaise),
     active = active,
+    paidDirectly = paidDirectly,
 )
 
 internal fun FixedCharge.toEntity(renterId: Long) = FixedChargeEntity(
@@ -27,6 +28,7 @@ internal fun FixedCharge.toEntity(renterId: Long) = FixedChargeEntity(
     label = label,
     amountPaise = amount.value,
     active = active,
+    paidDirectly = paidDirectly,
 )
 
 private fun RenterEntity.toDomain(fixedCharges: List<FixedCharge>) = Renter(

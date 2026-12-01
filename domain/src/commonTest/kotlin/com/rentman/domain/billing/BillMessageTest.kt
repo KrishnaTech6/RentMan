@@ -82,4 +82,22 @@ class BillMessageTest {
 
         assertEquals("Waived late fee: ₹-50", text.lines().single { it.startsWith("Waived") })
     }
+
+    @Test
+    fun whatTheRenterPaidDirectlyIsLeftOutAndTheRentShownAfterIt() {
+        val bill = Bill(
+            renterId = com.rentman.domain.tenancy.RenterId(1),
+            month = BillingMonth.of(2026, 11),
+            dueOn = kotlinx.datetime.LocalDate(2026, 11, 5),
+            lines = listOf(
+                BillLine(BillLineKind.Rent, "Rent", 18_000L.rupees),
+                BillLine(BillLineKind.FixedCharge, "Water", 200L.rupees),
+                BillLine(BillLineKind.PaidDirectly, "RWA maintenance", Paise(-200_000)),
+            ),
+        )
+        val text = BillMessage.text(context(), bill, "Nov 2026", "5 Nov", money = { "₹${it.value / 100}" })
+
+        assertEquals(listOf("Rent: ₹16000", "Water: ₹200"), text.lines().filter { it.startsWith("Rent") || it.startsWith("Water") || it.startsWith("RWA") })
+        assertEquals("Total due: ₹16200", text.lines().single { it.startsWith("Total due") }) // the lines add up to the total
+    }
 }

@@ -10,7 +10,7 @@ class GoldenBackupTest {
     fun aFullVersion1FileStillDecodesToTheExpectedRows() {
         val decoded = (BackupCodec.decode(GoldenBackups.FULL_V1) as Outcome.Success).value
 
-        assertEquals(sampleBackup(), decoded)
+        assertEquals(sampleBackup().copy(schemaVersion = 1), decoded) // and every charge comes back as not paid directly
     }
 
     @Test

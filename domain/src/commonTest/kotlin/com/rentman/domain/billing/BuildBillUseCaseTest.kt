@@ -1,5 +1,6 @@
 package com.rentman.domain.billing
 
+import com.rentman.domain.tenancy.FixedChargeId
 import com.rentman.domain.DomainError
 import com.rentman.domain.Outcome
 import com.rentman.domain.TestData
@@ -193,5 +194,64 @@ class BuildBillUseCaseTest {
         val february = context(TestData.renter(dueDay = 30)).copy(month = BillingMonth.of(2027, 2))
 
         assertEquals(LocalDate(2027, 2, 28), bill(build(february, reading = "1325", newMeterStart = "")).dueOn)
+    }
+
+    // ---- paid directly by the renter (e.g. RWA maintenance), taken off the bill
+
+    private val rwa = FixedCharge(id = FixedChargeId(7), label = "RWA maintenance", amount = 2_000L.rupees, paidDirectly = true)
+    private fun withRwa(electricity: Boolean = true) =
+        context(TestData.renter(rent = 18_000L.rupees, billsElectricity = electricity, fixedCharges = listOf(TestData.water, rwa)))
+
+    @Test
+    fun theUsualAmountPaidDirectlyIsTakenOffTheBill() {
+        val bill = bill(build(withRwa(), reading = "1325", newMeterStart = ""))
+
+        assertEquals(BillLine(BillLineKind.PaidDirectly, "RWA maintenance", Paise(-200_000)), bill.lines.single { it.kind == BillLineKind.PaidDirectly })
+        assertEquals(18_000L.rupees, bill.lines.single { it.kind == BillLineKind.Rent }.amount) // the rent stays whole
+        assertEquals(Paise(1_888_000 - 200_000), bill.total) // 18,000 + 680 + 200 - 2,000
+    }
+
+    @Test
+    fun thisMonthsAmountCanBeDifferent() {
+        val bill = bill(build(withRwa(), reading = "1325", newMeterStart = "", paidDirectly = mapOf(rwa.id to "2,350")))
+
+        assertEquals(Paise(-235_000), bill.lines.single { it.kind == BillLineKind.PaidDirectly }.amount)
+    }
+
+    @Test
+    fun nothingPaidDirectlyThisMonthLeavesTheLineOff() {
+        val bill = bill(build(withRwa(), reading = "1325", newMeterStart = "", paidDirectly = mapOf(rwa.id to "0")))
+
+        assertEquals(emptyList(), bill.lines.filter { it.kind == BillLineKind.PaidDirectly })
+    }
+
+    @Test
+    fun aMissingWrongOrTooBigAmountIsAProblem() {
+        fun problem(text: String) = (build(withRwa(), reading = "1325", newMeterStart = "", paidDirectly = mapOf(rwa.id to text)) as Outcome.Failure).error
+
+        assertEquals(DomainError.InvalidBill(mapOf(BillField.PaidDirectly to FieldProblem.Required)), problem(" "))
+        assertEquals(DomainError.InvalidBill(mapOf(BillField.PaidDirectly to FieldProblem.Invalid)), problem("abc"))
+        assertEquals(DomainError.InvalidBill(mapOf(BillField.PaidDirectly to FieldProblem.Invalid)), problem("18,001")) // more than the rent
+    }
+
+    @Test
+    fun aRenterWhoPaysElectricityDirectlyStillGetsTheDeduction() {
+        val bill = bill(build(withRwa(electricity = false), reading = "", newMeterStart = ""))
+
+        assertEquals(Paise(1_820_000 - 200_000), bill.total) // 18,000 + 200 - 2,000
+    }
+
+    @Test
+    fun aChargePaidDirectlyIsNeverAddedAsAFixedCharge() {
+        val bill = bill(build(withRwa(), reading = "1325", newMeterStart = ""))
+
+        assertEquals(listOf("Water"), bill.lines.filter { it.kind == BillLineKind.FixedCharge }.map { it.label })
+    }
+
+    @Test
+    fun aReadingBelowLastMonthIsStillCaughtWhenTheAmountPaidDirectlyIsWrongToo() {
+        val outcome = build(withRwa(), reading = "120", newMeterStart = "", paidDirectly = mapOf(rwa.id to ""))
+
+        assertEquals(DomainError.ReadingBelowPrevious(1240, 120), (outcome as Outcome.Failure).error)
     }
 }

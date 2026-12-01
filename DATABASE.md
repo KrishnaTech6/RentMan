@@ -2,7 +2,7 @@
 
 Room 3 (`androidx.room3`) over SQLite with `BundledSQLiteDriver`. The tables below are Room entities in `:data` (`AddressEntity`, `RenterEntity`, and so on), mapped to the domain models by internal mapper functions. Entities hold only primitives (`Long`, `Int`, `String`), so no type converters are needed. See `ARCHITECTURE.md` §4.
 
-**Built so far:** `address`, `renter`, `fixed_charge`, `bill` (without `sentAt`), `bill_line`, `payment`, `rent_change`, `backup_snapshot` and `app_settings` (written by the Settings screen: rate, reminder time and repeat. `lastBackupAt` is kept as it is until backup exists). Everything else below is designed but not built yet. The schema is version 2 (see "Schema changes").
+**Built so far:** `address`, `renter`, `fixed_charge`, `bill` (without `sentAt`), `bill_line`, `payment`, `rent_change`, `backup_snapshot` and `app_settings` (written by the Settings screen: rate, reminder time and repeat. `lastBackupAt` is kept as it is until backup exists). Everything else below is designed but not built yet. The schema is version 3 (see "Schema changes").
 
 ## Principles
 1. **Money is `INTEGER` paise.** Electricity is `units × ratePaise`, both integers, so there is no rounding anywhere.
@@ -49,7 +49,7 @@ Indexes: `(addressId)`, `(active)`.
 An address can have several active renters (for example 3 at one address, 1 at each of the others). `unit` is required when the address already has an active renter, and two active renters at one address can't share a `unit`. SQLite partial indexes aren't expressible in Room, so `SaveRenterUseCase` checks this inside the save transaction.
 
 ### `fixed_charge`
-`id`, `renterId` (FK RESTRICT, index), `label`, `amountPaise`, `active`. Editing a renter updates the charges that are still on the form, adds new ones and switches off the rest (`active = 0`), never deleting a row. Billing uses only active charges.
+`id`, `renterId` (FK RESTRICT, index), `label`, `amountPaise`, `active`, and since version 3 `paidDirectly` (default `0`): the renter pays this to someone else for the landlord (GLOSSARY "Paid directly"), so `amountPaise` is the usual sum taken off the bill, as a `PaidDirectly` bill line with a negative amount. Editing a renter updates the charges that are still on the form, adds new ones and switches off the rest (`active = 0`), never deleting a row. Billing uses only active charges.
 Editing the amount affects only future bills, because bills copy it into `bill_line`.
 
 ### `rent_change`
@@ -145,6 +145,7 @@ Room refuses to open a database whose schema differs from the one the file was c
 - **Until the app holds data you care about** (today: emulators and simulators only), the schema stays at version 1 and a change means uninstalling the app so the old file is deleted. The saved schema file in `data/schemas/` is overwritten.
 - **From the first install on your own phone, version 1 is frozen.** Every schema change then bumps the version, adds a migration (auto-migration for added columns and tables, a hand-written one for anything else) and a migration test that opens a database created at the old version.
 - **Version 1 was frozen on 2026-11-27**, the first schema change after real data on the landlord's iPhone. Version 2 adds the three nullable message columns to `app_settings` with a hand-written `Migration1To2` (`ALTER TABLE … ADD COLUMN … TEXT`). `MigrationTest` builds a version 1 database from `data/schemas/…/1.json`, migrates it and checks nothing is lost. It was also run on a copy of the real phone database, and on the phone itself (7 renters, 7 bills, 13 payments kept).
+- **Version 3** adds `fixed_charge.paidDirectly INTEGER NOT NULL DEFAULT 0` with a hand-written `Migration2To3`; the entity declares the same default so Room's check on open passes. `MigrationTest` covers 1 → 3 and 2 → 3. Backup files are now schema version 2; older files still restore, every charge in them as not paid directly.
 
 ## Open assumptions
 - Meter readings are whole numbers. If a meter shows decimals, change `prevReading`/`currReading` to tenths-of-a-unit integers.

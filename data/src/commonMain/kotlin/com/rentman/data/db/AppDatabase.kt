@@ -17,7 +17,7 @@ import androidx.room3.RoomDatabaseConstructor
         RentChangeEntity::class,
         BackupSnapshotEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)

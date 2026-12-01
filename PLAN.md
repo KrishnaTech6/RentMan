@@ -37,6 +37,7 @@ The full schema is in `DATABASE.md` (v1). Summary:
 - Each renter has a **first bill month**, set when they're added (default: the current month). From then on, every month without a bill is an **unbilled month**.
 - Home shows a "Create <month> bill" to-do for each renter with an unbilled month, oldest first.
 - Renter who pays electricity: enter the reading → bill preview → send. Renter who doesn't: straight to the bill preview with rent and fixed charges filled in → send.
+- **Paid directly by renter** (e.g. RWA maintenance the renter pays for the landlord): set on the renter as a usual monthly amount in its own section under fixed charges. The bill preview shows it filled in and editable for this month (0 = nothing paid; more than the rent is refused), and the bill gets a minus line for it, so pending counts what the renter owes the landlord. The rent stays whole, so a raise counts from the full rent. The WhatsApp bill leaves the line out and shows the rent after it, so the lines still add up.
 - Skipped months stay on the to-do list until you create them. Pending only counts bills that exist.
 - Each renter gets a "Create <month> bill: <name>" notification (repeating per the Settings interval) from the day that bill opens until it is made. A bill opens on the 1st of its month, or 3 days before the renter's due day if that is earlier (due on the 1st: the 28th before), so Home's "Create bill" card and the notification start together.
 

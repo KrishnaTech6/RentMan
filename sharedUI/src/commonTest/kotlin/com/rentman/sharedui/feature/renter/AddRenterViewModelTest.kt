@@ -246,6 +246,36 @@ class AddRenterViewModelTest {
     }
 
     @Test
+    fun anAmountPaidDirectlyIsAddedFromItsOwnFieldsAndRemovedByItsPlaceInTheList() = runTest {
+        val vm = viewModel()
+        vm.onIntent(AddCharge("Water", "200"))
+        vm.onIntent(ChargeLabelChanged("RWA maintenance", paidDirectly = true))
+        vm.onIntent(ChargeAmountChanged("2000", paidDirectly = true))
+
+        vm.onIntent(AddCharge("RWA maintenance", "2000", paidDirectly = true))
+
+        val state = vm.content()
+        assertEquals(listOf(false, true), state.fixedCharges.map { it.paidDirectly })
+        assertEquals("" to "", state.paidLabel to state.paidAmount)
+
+        vm.onIntent(RemoveCharge(0))
+        assertEquals(listOf("RWA maintenance"), vm.content().fixedCharges.map { it.label })
+    }
+
+    @Test
+    fun anAmountPaidDirectlyShowsItsProblemsUnderItsOwnFields() = runTest {
+        val vm = viewModel()
+
+        vm.onIntent(AddCharge("", "2000", paidDirectly = true))
+
+        assertEquals(mapOf(ChargeField.Label to FieldProblem.Required), vm.content().paidProblems)
+        assertEquals(emptyMap(), vm.content().chargeProblems)
+
+        vm.onIntent(ChargeLabelChanged("RWA", paidDirectly = true))
+        assertEquals(emptyMap(), vm.content().paidProblems)
+    }
+
+    @Test
     fun anInvalidChargeShowsItsProblemsAndIsNotAdded() = runTest {
         val vm = viewModel()
 

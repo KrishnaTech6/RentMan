@@ -47,7 +47,7 @@ internal data class BackupFile(
  */
 internal object BackupCodec {
     /** The version of the database schema (the `version` of `AppDatabase`). Change both together. */
-    const val SCHEMA_VERSION = 1
+    const val SCHEMA_VERSION = 2
 
     private val json = Json {
         ignoreUnknownKeys = true

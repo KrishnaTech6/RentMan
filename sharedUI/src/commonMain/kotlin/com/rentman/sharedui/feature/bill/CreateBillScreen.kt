@@ -1,5 +1,15 @@
 package com.rentman.sharedui.feature.bill
 
+import com.rentman.domain.tenancy.FixedChargeId
+import com.rentman.domain.tenancy.FixedCharge
+import com.rentman.sharedui.resources.problem_required
+import com.rentman.sharedui.resources.paid_by_renter
+import com.rentman.sharedui.resources.paid_directly_too_much
+import com.rentman.sharedui.resources.paid_directly_this_month
+import com.rentman.sharedui.feature.bill.CreateBillIntent.PaidDirectlyChanged
+import com.rentman.sharedui.components.Divider
+import com.rentman.sharedui.components.TextRow
+import com.rentman.sharedui.components.Section
 import com.rentman.sharedui.components.CenteredMessage
 import com.rentman.sharedui.components.ErrorMessage
 import com.rentman.sharedui.components.TextAction
@@ -381,6 +391,7 @@ private fun ColumnScope.ReviewStep(state: Content, onOpenPhoto: (photo: String) 
     ) {
         WhoLine(state)
         UsageWarning(state)
+        PaidDirectlyFields(state, onIntent)
         if (bill != null) BillCard(bill, state.context)
         bill?.meterPhotoPath?.let { photo ->
             // Next to the total, so the number on the bill can be checked against the meter before it is saved.
@@ -414,6 +425,29 @@ private fun ColumnScope.ReviewStep(state: Content, onOpenPhoto: (photo: String) 
     }
 }
 
+/** This month's amounts the renter paid directly, filled with the usual ones. The bill below follows every change. */
+@Composable
+private fun PaidDirectlyFields(state: Content, onIntent: (CreateBillIntent) -> Unit) {
+    if (state.paidDirectlyCharges.isEmpty()) return
+    val problem = ((state.preview as? Outcome.Failure)?.error as? DomainError.InvalidBill)?.problems?.get(BillField.PaidDirectly)
+    Section(stringResource(Res.string.paid_directly_this_month)) {
+        state.paidDirectlyCharges.forEachIndexed { index, charge ->
+            if (index > 0) Divider()
+            TextRow(
+                charge.label, state.paidDirectly[charge.id].orEmpty(), { onIntent(PaidDirectlyChanged(charge.id, it)) },
+                problem = null, keyboardType = KeyboardType.Decimal,
+            )
+        }
+        problem?.let {
+            BasicText(
+                stringResource(if (it == FieldProblem.Required) Res.string.problem_required else Res.string.paid_directly_too_much),
+                style = TextStyle(fontSize = 13.sp, color = RentManColors.Danger),
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun BillCard(bill: Bill, context: BillContext) {
     val shape = RoundedCornerShape(20.dp)
@@ -442,10 +476,11 @@ private fun BillCard(bill: Bill, context: BillContext) {
 
 @Composable
 private fun LineRow(line: BillLine, bill: Bill) {
-    val detail = if (line.kind == BillLineKind.Electricity && bill.units != null) {
-        stringResource(Res.string.math_units, bill.currentReading.toString(), bill.previousReading.toString(), bill.units.toString())
-    } else {
-        null
+    val detail = when {
+        line.kind == BillLineKind.Electricity && bill.units != null ->
+            stringResource(Res.string.math_units, bill.currentReading.toString(), bill.previousReading.toString(), bill.units.toString())
+        line.kind == BillLineKind.PaidDirectly -> stringResource(Res.string.paid_by_renter)
+        else -> null
     }
     LineRow(label = line.label, amount = line.amount, detail = detail, muted = false)
 }
@@ -539,4 +574,20 @@ private fun ReadingTooLowPreview() = CreateBillScreen(
 private fun ReviewPreview() = CreateBillScreen(
     previewMonth,
     Content(previewContext, MessageKind.Bill.default, BillStep.Review, reading = "1325", preview = Outcome.Success(previewBill)),
+) {}
+
+private val previewRwa = FixedCharge(id = FixedChargeId(2), label = "RWA maintenance", amount = 2_000L.rupees, paidDirectly = true)
+
+@Preview
+@Composable
+private fun PaidDirectlyPreview() = CreateBillScreen(
+    previewMonth,
+    Content(
+        previewContext.copy(summary = RenterSummary(previewRenter.copy(fixedCharges = listOf(previewRwa)), previewAddress)),
+        MessageKind.Bill.default,
+        BillStep.Review,
+        reading = "1325",
+        paidDirectly = mapOf(previewRwa.id to "2000"),
+        preview = Outcome.Success(previewBill.copy(lines = previewBill.lines + BillLine(BillLineKind.PaidDirectly, "RWA maintenance", Paise(-200_000)))),
+    ),
 ) {}

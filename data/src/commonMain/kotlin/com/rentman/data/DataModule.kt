@@ -10,6 +10,7 @@ import com.rentman.data.drive.UploadLog
 import com.rentman.domain.drive.DriveBackupRepository
 import io.ktor.client.HttpClient
 import com.rentman.data.db.Migration1To2
+import com.rentman.data.db.Migration2To3
 import com.rentman.data.backup.RoomBackupRepository
 import com.rentman.data.bill.RoomBillRepository
 import com.rentman.data.payment.RoomPaymentRepository
@@ -52,7 +53,7 @@ internal fun dataModule(
         databaseBuilder
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(get<AppDispatchers>().io)
-            .addMigrations(Migration1To2)
+            .addMigrations(Migration1To2, Migration2To3)
             .build()
     }
     // A factory, so a phone that changes time zone is picked up without restarting the app.

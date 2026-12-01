@@ -107,33 +107,33 @@ internal class AddRenterViewModel(
             is StartingReadingChanged -> edit(RenterField.StartingReading) { it.copy(startingReading = intent.text) }
             is OwnRateChanged -> edit(RenterField.OwnRate) { it.copy(ownRate = intent.text) }
             is ChargeLabelChanged -> update {
-                it.copy(
-                    chargeLabel = intent.text,
-                    chargeProblems = it.chargeProblems - ChargeField.Label,
-                    problems = it.problems - RenterField.Charge,
-                )
+                if (intent.paidDirectly) {
+                    it.copy(paidLabel = intent.text, paidProblems = it.paidProblems - ChargeField.Label, problems = it.problems - RenterField.PaidDirectly)
+                } else {
+                    it.copy(chargeLabel = intent.text, chargeProblems = it.chargeProblems - ChargeField.Label, problems = it.problems - RenterField.Charge)
+                }
             }
             is ChargeAmountChanged -> update {
-                it.copy(
-                    chargeAmount = intent.text,
-                    chargeProblems = it.chargeProblems - ChargeField.Amount,
-                    problems = it.problems - RenterField.Charge,
-                )
+                if (intent.paidDirectly) {
+                    it.copy(paidAmount = intent.text, paidProblems = it.paidProblems - ChargeField.Amount, problems = it.problems - RenterField.PaidDirectly)
+                } else {
+                    it.copy(chargeAmount = intent.text, chargeProblems = it.chargeProblems - ChargeField.Amount, problems = it.problems - RenterField.Charge)
+                }
             }
-            // The use case is pure, so it can run inside the reducer and see the charges already on the list.
+            // The use case is pure, so it can run inside the reducer and see the charges already on the list (both kinds).
             is AddCharge -> update { content ->
-                buildFixedCharge(intent.label, intent.amount, content.fixedCharges).fold(
+                buildFixedCharge(intent.label, intent.amount, content.fixedCharges, intent.paidDirectly).fold(
                     onSuccess = { charge ->
-                        content.copy(
-                            fixedCharges = content.fixedCharges + charge,
-                            chargeLabel = "",
-                            chargeAmount = "",
-                            chargeProblems = emptyMap(),
-                            problems = content.problems - RenterField.Charge,
-                        )
+                        val added = content.copy(fixedCharges = content.fixedCharges + charge)
+                        if (charge.paidDirectly) {
+                            added.copy(paidLabel = "", paidAmount = "", paidProblems = emptyMap(), problems = content.problems - RenterField.PaidDirectly)
+                        } else {
+                            added.copy(chargeLabel = "", chargeAmount = "", chargeProblems = emptyMap(), problems = content.problems - RenterField.Charge)
+                        }
                     },
                     onFailure = { error ->
-                        content.copy(chargeProblems = (error as? DomainError.InvalidCharge)?.problems.orEmpty())
+                        val problems = (error as? DomainError.InvalidCharge)?.problems.orEmpty()
+                        if (intent.paidDirectly) content.copy(paidProblems = problems) else content.copy(chargeProblems = problems)
                     },
                 )
             }

@@ -1,6 +1,7 @@
 package com.rentman.data.db
 
 import kotlinx.serialization.Serializable
+import androidx.room3.ColumnInfo
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -27,6 +28,8 @@ internal data class FixedChargeEntity(
     val label: String,
     val amountPaise: Long,
     val active: Boolean,
+    // The default keeps older backup files readable, and matches the column the version 3 migration adds.
+    @ColumnInfo(defaultValue = "0") val paidDirectly: Boolean = false,
 )
 
 /** A renter row together with its fixed charges, read in one query. */

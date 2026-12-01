@@ -15,7 +15,7 @@ value class BillId(val value: Long) {
     }
 }
 
-enum class BillLineKind { Rent, Electricity, FixedCharge, Adjustment }
+enum class BillLineKind { Rent, Electricity, FixedCharge, Adjustment, PaidDirectly }
 
 /** One item on a bill. The amount is a snapshot: later changes to rent or charges never touch it. */
 data class BillLine(val kind: BillLineKind, val label: String, val amount: Paise)
@@ -52,7 +52,7 @@ data class Bill(
     val units: Int? get() = if (previousReading != null && currentReading != null) currentReading - previousReading else null
 }
 
-enum class BillField { Reading, NewMeterStart }
+enum class BillField { Reading, NewMeterStart, PaidDirectly }
 
 interface BillRepository {
     /** Every bill of every renter, each with its lines. Emits again whenever they change. */

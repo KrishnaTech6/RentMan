@@ -2,8 +2,10 @@ package com.rentman.domain.billing
 
 import com.rentman.domain.DomainError
 import com.rentman.domain.Outcome
-import com.rentman.domain.map
+import com.rentman.domain.flatMap
+import com.rentman.domain.money.MoneyInput
 import com.rentman.domain.money.Paise
+import com.rentman.domain.tenancy.FixedChargeId
 import com.rentman.domain.tenancy.FieldProblem
 import com.rentman.domain.tenancy.RenterSummary
 
@@ -45,12 +47,31 @@ data class BillContext(
 class BuildBillUseCase {
     /**
      * [reading] is the new meter reading. [newMeterStart] is filled in only when the meter was replaced:
-     * it is the new meter's first reading, and the units are counted from it.
+     * it is the new meter's first reading, and the units are counted from it. [paidDirectly] is what the renter paid this month
+     * for each charge they pay directly, as typed; a charge left out uses its usual amount.
      */
-    operator fun invoke(context: BillContext, reading: String, newMeterStart: String): Outcome<Bill> {
+    operator fun invoke(
+        context: BillContext,
+        reading: String,
+        newMeterStart: String,
+        paidDirectly: Map<FixedChargeId, String> = emptyMap(),
+    ): Outcome<Bill> {
         val renter = context.summary.renter
         val rent = BillLine(BillLineKind.Rent, "Rent", context.rent)
-        val charges = renter.fixedCharges.filter { it.active }.map { BillLine(BillLineKind.FixedCharge, it.label, it.amount) }
+        val (direct, added) = renter.fixedCharges.filter { it.active }.partition { it.paidDirectly }
+        val typed = direct.map { it to (paidDirectly[it.id] ?: MoneyInput.text(it.amount)) }
+        val paid = typed.map { (charge, text) -> charge to MoneyInput.amountOrZero(text) }
+        val paidTotal = paid.fold(Paise.Zero) { sum, (_, amount) -> sum + (amount ?: Paise.Zero) }
+        // More than the rent would make the renter owe less than nothing for the flat.
+        val paidProblem = when {
+            typed.any { (_, text) -> text.isBlank() } -> FieldProblem.Required
+            paid.any { (_, amount) -> amount == null } || paidTotal > context.rent -> FieldProblem.Invalid
+            else -> null
+        }
+        val charges = added.map { BillLine(BillLineKind.FixedCharge, it.label, it.amount) } +
+            paid.mapNotNull { (charge, amount) ->
+                amount?.takeIf { it > Paise.Zero }?.let { BillLine(BillLineKind.PaidDirectly, charge.label, Paise.Zero - it) }
+            }
         fun bill(lines: List<BillLine>, previous: Int? = null, current: Int? = null, replaced: Boolean = false) = Bill(
             renterId = renter.id,
             month = context.month,
@@ -62,7 +83,10 @@ class BuildBillUseCase {
             meterReset = replaced,
             lines = lines,
         )
-        if (!renter.billsElectricity) return Outcome.Success(bill(listOf(rent) + charges))
+        val paidProblems = paidProblem?.let { mapOf(BillField.PaidDirectly to it) }.orEmpty()
+        fun billOrPaidProblem(bill: Bill): Outcome<Bill> =
+            if (paidProblems.isEmpty()) Outcome.Success(bill) else Outcome.Failure(DomainError.InvalidBill(paidProblems))
+        if (!renter.billsElectricity) return billOrPaidProblem(bill(listOf(rent) + charges))
 
         val current = reading.trim().toIntOrNull()?.takeIf { it >= 0 }
         val replaced = newMeterStart.isNotBlank()
@@ -82,14 +106,17 @@ class BuildBillUseCase {
             },
         ).mapNotNull { (field, problem) -> problem?.let { field to it } }.toMap()
         if (problems.isNotEmpty() || current == null || previous == null) {
-            return Outcome.Failure(DomainError.InvalidBill(problems))
+            return Outcome.Failure(DomainError.InvalidBill(problems + paidProblems))
         }
-        return BillCalculator.electricity(previous, current, context.rate).map { electricity ->
-            bill(
-                lines = listOf(rent, BillLine(BillLineKind.Electricity, "Electricity", electricity)) + charges,
-                previous = previous,
-                current = current,
-                replaced = replaced,
+        // The meter is checked before what was paid directly, so a reading below last month's is never hidden by it.
+        return BillCalculator.electricity(previous, current, context.rate).flatMap { electricity ->
+            billOrPaidProblem(
+                bill(
+                    lines = listOf(rent, BillLine(BillLineKind.Electricity, "Electricity", electricity)) + charges,
+                    previous = previous,
+                    current = current,
+                    replaced = replaced,
+                ),
             )
         }
     }

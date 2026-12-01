@@ -39,6 +39,10 @@ The date a renter's rental agreement began. Rent increases are counted from it.
 A recurring flat amount added to a renter's bill every month, e.g. Water ₹200.
 _Avoid_: Extra charge, dedicated charge
 
+**Paid directly**:
+An amount the renter pays someone else for the landlord every month, e.g. RWA maintenance, so it is taken off each bill. It is a fixed charge with a usual amount, which the landlord can change on each bill. The rent stays whole (a raise counts from it); the WhatsApp bill shows the rent after it instead of a separate line.
+_Avoid_: Deduction, discount, rebate
+
 **Adjustment**:
 A one-off amount added to or taken off a single bill, e.g. a waiver or a repair cost.
 _Avoid_: Discount, correction

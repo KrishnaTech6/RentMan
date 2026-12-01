@@ -126,6 +126,16 @@ class SaveRenterUseCaseTest {
     }
 
     @Test
+    fun anAmountPaidDirectlyTypedButNotAddedBlocksTheSave() = runTest {
+        val renters = FakeRenterRepository()
+
+        val result = SaveRenterUseCase(renters, today)(form().copy(paidLabel = "RWA maintenance"))
+
+        assertEquals(mapOf(RenterField.PaidDirectly to FieldProblem.Invalid), problems(result))
+        assertEquals(emptyList(), renters.saved)
+    }
+
+    @Test
     fun blankChargeFieldsDoNotBlockTheSave() = runTest {
         val result = useCase()(form().copy(chargeLabel = "  ", chargeAmount = ""))
 

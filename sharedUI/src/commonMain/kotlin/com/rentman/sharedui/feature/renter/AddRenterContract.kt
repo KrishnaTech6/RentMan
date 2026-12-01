@@ -22,9 +22,11 @@ internal sealed interface AddRenterIntent {
     data class BillsElectricityChanged(val bills: Boolean) : AddRenterIntent
     data class StartingReadingChanged(val text: String) : AddRenterIntent
     data class OwnRateChanged(val text: String) : AddRenterIntent
-    data class ChargeLabelChanged(val text: String) : AddRenterIntent
-    data class ChargeAmountChanged(val text: String) : AddRenterIntent
-    data class AddCharge(val label: String, val amount: String) : AddRenterIntent
+    /** [paidDirectly]: typed in the "paid directly by renter" fields, not the fixed charge ones. */
+    data class ChargeLabelChanged(val text: String, val paidDirectly: Boolean = false) : AddRenterIntent
+    data class ChargeAmountChanged(val text: String, val paidDirectly: Boolean = false) : AddRenterIntent
+    data class AddCharge(val label: String, val amount: String, val paidDirectly: Boolean = false) : AddRenterIntent
+    /** [index] is the charge's place in the whole list, fixed charges and paid-directly ones together. */
     data class RemoveCharge(val index: Int) : AddRenterIntent
     data object PickAddress : AddRenterIntent
     data class Save(val form: RenterForm) : AddRenterIntent
@@ -56,6 +58,9 @@ internal sealed interface AddRenterUiState {
         val chargeLabel: String = "",
         val chargeAmount: String = "",
         val chargeProblems: Map<ChargeField, FieldProblem> = emptyMap(),
+        val paidLabel: String = "",
+        val paidAmount: String = "",
+        val paidProblems: Map<ChargeField, FieldProblem> = emptyMap(),
         val problems: Map<RenterField, FieldProblem> = emptyMap(),
         /** A failure that isn't about one field, e.g. the disk. The typed form is kept. */
         val saveError: DomainError? = null,
@@ -78,6 +83,8 @@ internal sealed interface AddRenterUiState {
             fixedCharges = fixedCharges,
             chargeLabel = chargeLabel,
             chargeAmount = chargeAmount,
+            paidLabel = paidLabel,
+            paidAmount = paidAmount,
         )
 
         companion object {

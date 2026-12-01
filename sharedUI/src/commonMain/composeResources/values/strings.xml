@@ -80,6 +80,15 @@
     <string name="problem_charge_unfinished">Tap Add charge, or clear these fields.</string>
     <string name="problem_charge_amount">Enter a whole number of rupees</string>
     <string name="problem_charge_label_long">Use 40 characters or fewer</string>
+    <string name="section_paid_directly">PAID DIRECTLY BY RENTER</string>
+    <string name="paid_directly_hint">Taken off every bill, e.g. maintenance the renter pays the RWA. You can change the amount on each bill.</string>
+    <string name="field_paid_label">Paid for (e.g. RWA maintenance)</string>
+    <string name="field_paid_amount">Usual amount per month</string>
+    <string name="add_paid_directly">Add</string>
+    <string name="problem_paid_unfinished">Tap Add, or clear these fields.</string>
+    <string name="paid_directly_this_month">PAID DIRECTLY BY RENTER THIS MONTH</string>
+    <string name="paid_directly_too_much">Enter an amount up to the rent, or 0 if nothing was paid.</string>
+    <string name="paid_by_renter">Paid directly by renter</string>
     <string name="field_starting_reading">Starting meter reading</string>
     <string name="field_own_rate">Own rate per unit (optional)</string>
     <string name="field_own_rate_hint">Leave empty to use the global rate</string>

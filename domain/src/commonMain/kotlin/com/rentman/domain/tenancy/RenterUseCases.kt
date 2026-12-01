@@ -123,6 +123,7 @@ internal object RenterFormValidator {
                 FieldProblem.Invalid.takeIf { form.billsElectricity && form.ownRate.isNotBlank() && ownRate == null },
             // A charge that was typed but never added would be silently dropped, and never billed.
             RenterField.Charge to FieldProblem.Invalid.takeIf { form.chargeLabel.isNotBlank() || form.chargeAmount.isNotBlank() },
+            RenterField.PaidDirectly to FieldProblem.Invalid.takeIf { form.paidLabel.isNotBlank() || form.paidAmount.isNotBlank() },
         ).mapNotNull { (field, problem) -> problem?.let { field to it } }.toMap()
 
         if (problems.isNotEmpty() || form.addressId == null || phone == null || rent == null || dueDay == null) {

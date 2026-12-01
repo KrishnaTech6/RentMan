@@ -76,6 +76,12 @@ import com.rentman.sharedui.feature.renter.AddRenterUiState.Content
 import com.rentman.sharedui.feature.renter.AddRenterUiState.Error
 import com.rentman.sharedui.feature.renter.AddRenterUiState.Loading
 import com.rentman.sharedui.mvi.NavigationEffect
+import com.rentman.sharedui.resources.problem_paid_unfinished
+import com.rentman.sharedui.resources.add_paid_directly
+import com.rentman.sharedui.resources.field_paid_amount
+import com.rentman.sharedui.resources.field_paid_label
+import com.rentman.sharedui.resources.paid_directly_hint
+import com.rentman.sharedui.resources.section_paid_directly
 import com.rentman.sharedui.resources.Res
 import com.rentman.sharedui.resources.add_charge
 import com.rentman.sharedui.resources.add_renter
@@ -216,7 +222,8 @@ private fun ColumnScope.Form(state: Content, onIntent: (AddRenterIntent) -> Unit
                 )
             }
         }
-        ChargesSection(state, onIntent)
+        ChargesSection(state, paidDirectly = false, onIntent)
+        ChargesSection(state, paidDirectly = true, onIntent)
     }
     // The form scrolls, so the first problem can be out of sight. This line makes a failed Save visible.
     val failure = state.saveError?.message()
@@ -324,37 +331,53 @@ private fun SwitchRow(label: String, hint: String, checked: Boolean, onChange: (
 
 
 
+/** Fixed charges, or with [paidDirectly] what the renter pays someone else for the landlord: same list, own typed fields. */
 @Composable
-private fun ChargesSection(state: Content, onIntent: (AddRenterIntent) -> Unit) {
-    Section(stringResource(Res.string.section_charges)) {
+private fun ChargesSection(state: Content, paidDirectly: Boolean, onIntent: (AddRenterIntent) -> Unit) {
+    val label = if (paidDirectly) state.paidLabel else state.chargeLabel
+    val amount = if (paidDirectly) state.paidAmount else state.chargeAmount
+    val problems = if (paidDirectly) state.paidProblems else state.chargeProblems
+    Section(stringResource(if (paidDirectly) Res.string.section_paid_directly else Res.string.section_charges)) {
+        if (paidDirectly) {
+            BasicText(
+                stringResource(Res.string.paid_directly_hint),
+                style = TextStyle(fontSize = 13.sp, color = RentManColors.TextMuted),
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        // The index is the charge's place in the whole list, which RemoveCharge expects.
         state.fixedCharges.forEachIndexed { index, charge ->
-            ChargeRow(charge, onRemove = { onIntent(RemoveCharge(index)) })
-            Divider()
+            if (charge.paidDirectly == paidDirectly) {
+                ChargeRow(charge, onRemove = { onIntent(RemoveCharge(index)) })
+                Divider()
+            }
         }
         TextRow(
-            stringResource(Res.string.field_charge_label), state.chargeLabel, { onIntent(ChargeLabelChanged(it)) },
-            chargeProblem(state, ChargeField.Label),
+            stringResource(if (paidDirectly) Res.string.field_paid_label else Res.string.field_charge_label), label,
+            { onIntent(ChargeLabelChanged(it, paidDirectly)) },
+            chargeProblem(problems, ChargeField.Label),
         )
         Divider()
         TextRow(
-            stringResource(Res.string.field_charge_amount), state.chargeAmount, { onIntent(ChargeAmountChanged(it)) },
-            chargeProblem(state, ChargeField.Amount), KeyboardType.Number,
+            stringResource(if (paidDirectly) Res.string.field_paid_amount else Res.string.field_charge_amount), amount,
+            { onIntent(ChargeAmountChanged(it, paidDirectly)) },
+            chargeProblem(problems, ChargeField.Amount), KeyboardType.Number,
         )
         Box(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .clickable(role = Role.Button) { onIntent(AddCharge(state.chargeLabel, state.chargeAmount)) },
+                .clickable(role = Role.Button) { onIntent(AddCharge(label, amount, paidDirectly)) },
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicText(
-                stringResource(Res.string.add_charge),
+                stringResource(if (paidDirectly) Res.string.add_paid_directly else Res.string.add_charge),
                 style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RentManColors.Primary),
             )
         }
-        if (state.problems.containsKey(RenterField.Charge)) {
+        if (state.problems.containsKey(if (paidDirectly) RenterField.PaidDirectly else RenterField.Charge)) {
             BasicText(
-                stringResource(Res.string.problem_charge_unfinished),
+                stringResource(if (paidDirectly) Res.string.problem_paid_unfinished else Res.string.problem_charge_unfinished),
                 style = TextStyle(fontSize = 13.sp, color = RentManColors.Danger),
                 modifier = Modifier.padding(bottom = 10.dp),
             )
@@ -371,7 +394,11 @@ private fun ChargeRow(charge: FixedCharge, onRemove: () -> Unit) {
             style = TextStyle(fontSize = 15.sp, color = RentManColors.Text),
             modifier = Modifier.weight(1f),
         )
-        AmountText(charge.amount, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = RentManColors.Text))
+        // Paid directly is taken off the bill, so it shows as a minus.
+        AmountText(
+            if (charge.paidDirectly) Paise.Zero - charge.amount else charge.amount,
+            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = RentManColors.Text),
+        )
         Box(
             Modifier
                 .size(44.dp)
@@ -386,8 +413,8 @@ private fun ChargeRow(charge: FixedCharge, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun chargeProblem(state: Content, field: ChargeField): String? =
-    state.chargeProblems[field]?.let { problem ->
+private fun chargeProblem(problems: Map<ChargeField, FieldProblem>, field: ChargeField): String? =
+    problems[field]?.let { problem ->
         stringResource(
             when {
                 problem == FieldProblem.Required -> Res.string.problem_required
@@ -404,7 +431,10 @@ private val previewAddress = Address(AddressId(1), "12 A")
 private val previewContent = Content(
     addresses = listOf(previewAddress),
     agreementStart = LocalDate(2026, 11, 1),
-    fixedCharges = listOf(FixedCharge(label = "Water", amount = Paise(20_000))),
+    fixedCharges = listOf(
+        FixedCharge(label = "Water", amount = Paise(20_000)),
+        FixedCharge(label = "RWA maintenance", amount = Paise(200_000), paidDirectly = true),
+    ),
 )
 
 @Preview

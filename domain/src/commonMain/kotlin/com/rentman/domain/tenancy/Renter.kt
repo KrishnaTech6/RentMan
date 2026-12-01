@@ -59,9 +59,12 @@ data class RenterForm(
     /** What is still typed in the "add a charge" fields. If either has text, the charge was never added. */
     val chargeLabel: String = "",
     val chargeAmount: String = "",
+    /** The same for the "paid directly by renter" fields. */
+    val paidLabel: String = "",
+    val paidAmount: String = "",
 )
 
-enum class RenterField { Address, Unit, Name, Phone, Rent, DueDay, StartingReading, OwnRate, Charge }
+enum class RenterField { Address, Unit, Name, Phone, Rent, DueDay, StartingReading, OwnRate, Charge, PaidDirectly }
 
 enum class FieldProblem { Required, Invalid, Duplicate }
 

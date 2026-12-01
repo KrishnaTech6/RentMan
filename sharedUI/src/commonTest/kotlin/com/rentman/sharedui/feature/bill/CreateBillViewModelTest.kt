@@ -2,6 +2,9 @@ package com.rentman.sharedui.feature.bill
 
 import app.cash.turbine.test
 import com.rentman.domain.DomainError
+import com.rentman.sharedui.feature.bill.CreateBillIntent.PaidDirectlyChanged
+import com.rentman.domain.tenancy.FixedChargeId
+import com.rentman.domain.tenancy.FixedCharge
 import com.rentman.domain.Outcome
 import com.rentman.domain.billing.Bill
 import com.rentman.domain.billing.BillLine
@@ -37,6 +40,7 @@ import com.rentman.sharedui.feature.bill.CreateBillUiState.Content
 import com.rentman.sharedui.feature.bill.CreateBillUiState.Error
 import com.rentman.sharedui.feature.renter.FakeRenterRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -411,5 +415,69 @@ class CreateBillViewModelTest {
         vm.onIntent(MeterScanned("9f3a.jpg", listOf("01325")))
 
         assertEquals(null, vm.content().bill().meterPhotoPath)
+    }
+
+    // ---- paid directly by the renter (e.g. RWA maintenance)
+
+    private val rwa = FixedCharge(id = FixedChargeId(9), label = "RWA maintenance", amount = 2_000L.rupees, paidDirectly = true)
+    private fun withRwa(electric: Boolean = false) =
+        viewModel(renters = FakeRenterRepository(listOf(Ravi.renter(electric).let { it.copy(fixedCharges = it.fixedCharges + rwa) })))
+
+    @Test
+    fun theBillStartsWithTheUsualAmountPaidDirectlyTakenOff() = runTest {
+        val state = withRwa().content()
+
+        assertEquals(mapOf(rwa.id to "2000"), state.paidDirectly)
+        assertEquals(Paise(7_500_00 + 200_00 - 2_000_00), state.bill().total)
+    }
+
+    @Test
+    fun changingThisMonthsAmountChangesTheBillAndABadOneHidesIt() = runTest {
+        val vm = withRwa()
+
+        vm.onIntent(PaidDirectlyChanged(rwa.id, "2350"))
+        assertEquals(Paise(7_500_00 + 200_00 - 2_350_00), vm.content().bill().total)
+
+        vm.onIntent(PaidDirectlyChanged(rwa.id, "9000")) // more than the rent
+        assertIs<Outcome.Failure>(vm.content().preview)
+        assertEquals(BillStep.Review, vm.content().step)
+    }
+
+    @Test
+    fun aBadAmountPaidDirectlyDoesNotKeepTheReadingStepFromMovingOn() = runTest {
+        val vm = withRwa(electric = true)
+        vm.onIntent(ReadingChanged("1325"))
+        vm.onIntent(PaidDirectlyChanged(rwa.id, ""))
+
+        vm.onIntent(Review)
+
+        assertEquals(BillStep.Review, vm.content().step) // it is fixed on the bill, where it is typed
+    }
+
+    @Test
+    fun aReadingBelowLastMonthKeepsTheReadingStepEvenWithABadAmountPaidDirectly() = runTest {
+        val vm = withRwa(electric = true)
+        vm.onIntent(PaidDirectlyChanged(rwa.id, ""))
+        vm.onIntent(ReadingChanged("120"))
+
+        vm.onIntent(Review)
+
+        assertEquals(BillStep.Reading, vm.content().step)
+        assertEquals(true, vm.content().showProblems)
+    }
+
+    @Test
+    fun aBillWithAnAmountPaidDirectlyIsSavedWithItsMinusLine() = runTest {
+        val bills = FakeBillRepository()
+        val vm = viewModel(
+            electric = false,
+            bills = bills,
+            renters = FakeRenterRepository(listOf(Ravi.renter(false).let { it.copy(fixedCharges = it.fixedCharges + rwa) })),
+        )
+
+        vm.onIntent(Save(vm.content().bill()))
+
+        val saved = (bills.observeAll().first() as Outcome.Success).value.single()
+        assertEquals(BillLine(BillLineKind.PaidDirectly, "RWA maintenance", Paise(-200_000)), saved.lines.last())
     }
 }

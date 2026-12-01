@@ -14,12 +14,16 @@ value class FixedChargeId(val value: Long) {
     }
 }
 
-/** A recurring flat amount added to a renter's bill every month, e.g. Water ₹200. See GLOSSARY.md. */
+/**
+ * A recurring flat amount on a renter's bill every month, e.g. Water ₹200. When [paidDirectly], the renter pays it to someone
+ * else for the landlord (e.g. RWA maintenance), so [amount] is the usual sum taken off the bill instead. See GLOSSARY.md.
+ */
 data class FixedCharge(
     val id: FixedChargeId = FixedChargeId.None,
     val label: String,
     val amount: Paise,
     val active: Boolean = true,
+    val paidDirectly: Boolean = false,
 )
 
 enum class ChargeField { Label, Amount }
@@ -29,7 +33,12 @@ enum class ChargeField { Label, Amount }
  * [existing] are the charges already on the list: a renter can't have the same charge twice on a bill.
  */
 class BuildFixedChargeUseCase {
-    operator fun invoke(rawLabel: String, rawAmount: String, existing: List<FixedCharge> = emptyList()): Outcome<FixedCharge> {
+    operator fun invoke(
+        rawLabel: String,
+        rawAmount: String,
+        existing: List<FixedCharge> = emptyList(),
+        paidDirectly: Boolean = false,
+    ): Outcome<FixedCharge> {
         val label = rawLabel.trim().replace(WHITESPACE, " ")
         val amount = MoneyInput.rupees(rawAmount)
         val problems = listOfNotNull(
@@ -46,7 +55,7 @@ class BuildFixedChargeUseCase {
             },
         ).mapNotNull { (field, problem) -> problem?.let { field to it } }.toMap()
         return if (problems.isEmpty() && amount != null) {
-            Outcome.Success(FixedCharge(label = label, amount = amount))
+            Outcome.Success(FixedCharge(label = label, amount = amount, paidDirectly = paidDirectly))
         } else {
             Outcome.Failure(DomainError.InvalidCharge(problems))
         }

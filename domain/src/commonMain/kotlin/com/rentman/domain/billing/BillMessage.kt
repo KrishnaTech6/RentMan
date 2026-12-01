@@ -25,7 +25,7 @@ object BillMessage {
                 "first_name" to name.substringBefore(' '),
                 "name" to name,
                 "month" to monthLabel,
-                "bill_lines" to bill.lines.joinToString("\n") { lineText(it, bill, money) },
+                "bill_lines" to shownLines(bill).joinToString("\n") { lineText(it, bill, money) },
                 "previous_pending" to if (pending > Paise.Zero) money(pending) else "",
                 // Paid ahead: shown as a credit that lowers the total, never as a negative "pending".
                 "paid_ahead" to if (pending < Paise.Zero) money(Paise.Zero - pending) else "",
@@ -33,6 +33,16 @@ object BillMessage {
                 "due_date" to dueLabel,
             ),
         )
+    }
+
+    /**
+     * What the renter paid directly is not listed: the rent is shown after it instead, so the lines still add up to the total
+     * without spelling out the deduction.
+     */
+    private fun shownLines(bill: Bill): List<BillLine> {
+        val paidDirectly = bill.lines.filter { it.kind == BillLineKind.PaidDirectly }.fold(Paise.Zero) { sum, line -> sum + line.amount }
+        return bill.lines.filter { it.kind != BillLineKind.PaidDirectly }
+            .map { if (it.kind == BillLineKind.Rent) it.copy(amount = it.amount + paidDirectly) else it }
     }
 
     private fun lineText(line: BillLine, bill: Bill, money: (Paise) -> String): String {

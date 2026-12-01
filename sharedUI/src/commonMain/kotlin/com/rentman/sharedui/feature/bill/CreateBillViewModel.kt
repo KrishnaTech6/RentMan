@@ -2,6 +2,10 @@
 
 package com.rentman.sharedui.feature.bill
 
+import com.rentman.sharedui.feature.bill.CreateBillIntent.PaidDirectlyChanged
+import com.rentman.domain.billing.Bill
+import com.rentman.domain.billing.BillField
+import com.rentman.domain.money.MoneyInput
 import com.rentman.domain.DomainError
 import com.rentman.domain.Outcome
 import com.rentman.domain.billing.BillContext
@@ -97,7 +101,9 @@ internal class CreateBillViewModel(
                 it.copy(reading = intent.value.toString(), scanResult = ScanResult.Read, showProblems = false, saveError = null).withPreview()
             }
             ClearMeterPhoto -> content { it.copy(meterPhoto = null, scanResult = null, readingChoices = emptyList()).withPreview() }
-            Review -> content { if (it.preview is Outcome.Success) it.copy(step = BillStep.Review) else it.copy(showProblems = true) }
+            is PaidDirectlyChanged -> content { it.copy(paidDirectly = it.paidDirectly + (intent.id to intent.text), saveError = null).withPreview() }
+            // An amount paid directly is typed on the bill itself, so only the reading has to be right to move on.
+            Review -> content { if (it.preview.readingIsFine()) it.copy(step = BillStep.Review) else it.copy(showProblems = true) }
             ChangeReading -> content { it.copy(step = BillStep.Reading, saveError = null) }
             is Save, Back, Retry -> unchanged
         }
@@ -124,7 +130,7 @@ internal class CreateBillViewModel(
     /** The context can arrive again while the user types (a bill saved elsewhere): keep what they typed. */
     private fun withContext(context: BillContext, message: String): Reducer<State> = { state ->
         if (state is Content) {
-            state.copy(context = context, message = message).withPreview()
+            state.copy(context = context, message = message).withUsualAmounts().withPreview()
         } else {
             val first = Content(
                 context = context,
@@ -133,7 +139,7 @@ internal class CreateBillViewModel(
                 step = if (context.summary.renter.billsElectricity) BillStep.Reading else BillStep.Review,
                 preview = Outcome.Failure(DomainError.InvalidBill(emptyMap())),
             )
-            first.withPreview()
+            first.withUsualAmounts().withPreview()
         }
     }
 
@@ -156,8 +162,15 @@ internal class CreateBillViewModel(
         ).withPreview()
     }
 
+    /** Each charge paid directly starts at its usual amount; what was already typed is kept. */
+    private fun Content.withUsualAmounts(): Content =
+        copy(paidDirectly = paidDirectlyCharges.associate { it.id to MoneyInput.text(it.amount) } + paidDirectly)
+
+    private fun Outcome<Bill>.readingIsFine(): Boolean =
+        this is Outcome.Success || ((this as? Outcome.Failure)?.error as? DomainError.InvalidBill)?.problems?.keys == setOf(BillField.PaidDirectly)
+
     private fun Content.withPreview(): Content = copy(
-        preview = buildBill(context, reading, if (meterReplaced) newMeterStart else "").map { bill ->
+        preview = buildBill(context, reading, if (meterReplaced) newMeterStart else "", paidDirectly).map { bill ->
             // The photo is proof of a reading, so it only goes on a bill that has one.
             if (context.summary.renter.billsElectricity) bill.copy(meterPhotoPath = meterPhoto) else bill
         },

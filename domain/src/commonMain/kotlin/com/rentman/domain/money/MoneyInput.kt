@@ -20,6 +20,9 @@ object MoneyInput {
     /** An amount paid, with up to two decimals because a bill can have paise, e.g. "3,380" or "3,380.50". */
     fun amount(text: String): Paise? = decimal(text, MAX_RUPEE_DIGITS)
 
+    /** Like [amount], but "0" is allowed too: e.g. nothing was paid directly this month. */
+    fun amountOrZero(text: String): Paise? = decimal(text, MAX_RUPEE_DIGITS, allowZero = true)
+
     /** The text that [amount] reads back as the same money. */
     fun text(paise: Paise): String {
         val whole = paise.value / 100
@@ -27,7 +30,7 @@ object MoneyInput {
         return if (fraction == 0L) "$whole" else "$whole.${fraction.toString().padStart(2, '0')}"
     }
 
-    private fun decimal(text: String, maxWholeDigits: Int): Paise? {
+    private fun decimal(text: String, maxWholeDigits: Int, allowZero: Boolean = false): Paise? {
         val cleaned = clean(text)
         val whole = cleaned.substringBefore('.')
         val fraction = cleaned.substringAfter('.', missingDelimiterValue = "")
@@ -37,7 +40,7 @@ object MoneyInput {
             (!hasPoint || fraction.isNotEmpty())
         if (!shapeOk) return null
         val paise = whole.toLong() * 100 + fraction.padEnd(MAX_RATE_FRACTION_DIGITS, '0').toLong()
-        return Paise(paise).takeIf { it > Paise.Zero }
+        return Paise(paise).takeIf { it > Paise.Zero || allowZero }
     }
 
     private fun clean(text: String) = text.filterNot { it == '₹' || it == ',' || it.isWhitespace() }

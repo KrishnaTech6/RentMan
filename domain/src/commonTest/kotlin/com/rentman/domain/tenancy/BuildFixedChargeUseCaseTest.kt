@@ -63,4 +63,16 @@ class BuildFixedChargeUseCaseTest {
             build("x".repeat(41), "100"),
         )
     }
+
+    @Test
+    fun anAmountPaidDirectlyIsKeptAsSuchAndCantShareANameWithACharge() {
+        val build = BuildFixedChargeUseCase()
+
+        assertEquals(true, (build("RWA maintenance", "2000", paidDirectly = true) as Outcome.Success).value.paidDirectly)
+        val water = FixedCharge(label = "Water", amount = 200L.rupees)
+        assertEquals(
+            Outcome.Failure(DomainError.InvalidCharge(mapOf(ChargeField.Label to FieldProblem.Duplicate))),
+            build("water", "300", listOf(water), paidDirectly = true),
+        )
+    }
 }

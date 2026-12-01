@@ -4,6 +4,8 @@ import com.rentman.domain.DomainError
 import com.rentman.domain.Outcome
 import com.rentman.domain.billing.Bill
 import com.rentman.domain.billing.BillContext
+import com.rentman.domain.tenancy.FixedCharge
+import com.rentman.domain.tenancy.FixedChargeId
 
 internal enum class BillStep { Reading, Review }
 
@@ -19,6 +21,8 @@ internal sealed interface CreateBillIntent {
     /** One of the numbers read from the photo was tapped as the reading. */
     data class ReadingPicked(val value: Int) : CreateBillIntent
     data object ClearMeterPhoto : CreateBillIntent
+    /** This month's amount for a charge the renter paid directly, as typed on the bill. */
+    data class PaidDirectlyChanged(val id: FixedChargeId, val text: String) : CreateBillIntent
     data object Review : CreateBillIntent
     data object ChangeReading : CreateBillIntent
     /** [whatsAppUrl] is set for "Save & send on WhatsApp": the screen opens it once the bill is stored. */
@@ -46,6 +50,8 @@ internal sealed interface CreateBillUiState {
         val scanResult: ScanResult? = null,
         /** The numbers read from the photo that could be the reading, likeliest first. Kept while the photo is. */
         val readingChoices: List<Int> = emptyList(),
+        /** This month's amount for each charge the renter pays directly, as typed. Starts at the usual amounts. */
+        val paidDirectly: Map<FixedChargeId, String> = emptyMap(),
         /** The bill the typed reading would give, or why it can't be made yet. Recalculated on every change. */
         val preview: Outcome<Bill>,
         /** Show the problems in [preview]. Off while typing, so an empty field isn't red before it was tried. */
@@ -56,6 +62,9 @@ internal sealed interface CreateBillUiState {
     ) : CreateBillUiState {
         /** What the new reading follows: after a meter replacement, the new meter's first reading. */
         val lastReading: Int? get() = if (meterReplaced) newMeterStart.trim().toIntOrNull() else context.previousReading
+
+        /** The charges the renter pays directly, typed in on the bill. */
+        val paidDirectlyCharges: List<FixedCharge> get() = context.summary.renter.fixedCharges.filter { it.active && it.paidDirectly }
     }
 }
 

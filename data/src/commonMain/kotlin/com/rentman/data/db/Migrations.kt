@@ -12,3 +12,10 @@ internal object Migration1To2 : Migration(1, 2) {
         }
     }
 }
+
+/** Version 3: a fixed charge the renter pays directly (e.g. RWA maintenance), taken off the bill. Every existing charge is not. */
+internal object Migration2To3 : Migration(2, 3) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `fixed_charge` ADD COLUMN `paidDirectly` INTEGER NOT NULL DEFAULT 0")
+    }
+}
